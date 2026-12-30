@@ -1,4 +1,4 @@
-"""RepoPilot AI: Streamlit dashboard."""
+"""RepoNavigator AI: Streamlit dashboard."""
 import html
 from uuid import uuid4
 
@@ -10,12 +10,12 @@ from agent import ask_agent, validate_key
 from memory_store import MemoryStore
 from tools import run_logged
 
-st.set_page_config(page_title="RepoPilot AI", page_icon="🧭", layout="wide")
+st.set_page_config(page_title="RepoNavigator AI", page_icon="🧭", layout="wide")
 st.markdown("""<style>
-.hero{background:#0d1117;color:#f0f6fc;border:1px solid #30363d;border-radius:8px;padding:20px 24px}
-.hero h1{color:#f0f6fc;font-size:1.8rem;padding:0}.hero p{color:#9198a1;margin:6px 0 0}
+.hero{background:#004953;border-bottom:5px solid #f28500;border-radius:8px;padding:20px 24px}
+.hero h1{color:#faf7f0;font-size:1.8rem;padding:0}.hero p{color:#ffb45c;margin:6px 0 0}
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
-.stButton button[kind="primary"]{background:#238636;border-color:#238636;color:#fff}
+.stButton button[kind="primary"]{background:#f28500;border-color:#f28500;color:#002b31}
 [data-testid="stSidebarHeader"]{height:2.5rem;padding:.25rem .5rem;margin:0}
 [data-testid="stSidebarUserContent"]{padding-top:0}
 [data-testid="stSidebar"] [data-testid="stButton"] button, [data-testid="stPopoverBody"] button{justify-content:flex-start;text-align:left}
@@ -23,8 +23,8 @@ st.markdown("""<style>
 [data-testid="stSidebar"] [class*="st-key-open_"] p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:11rem}
 .st-key-search [data-baseweb="input"], .st-key-search [data-baseweb="base-input"], .st-key-search input{background:transparent;border-color:transparent}
 [data-testid="stSidebar"] [data-testid="stPopover"] button [data-testid="stIconMaterial"]{display:none}
-[class*="st-key-del_"] button p, [class*="st-key-del_"] button span{color:#f85149}
-</style><div class="hero"><h1>RepoPilot AI</h1><p>Ask questions about any public GitHub repository.</p></div>""",
+[class*="st-key-del_"] button p, [class*="st-key-del_"] button span{color:#c62828}
+</style><div class="hero"><h1>RepoNavigator AI</h1><p>Your AI-Powered code navigator</p></div>""",
             unsafe_allow_html=True)
 
 state = st.session_state
@@ -205,13 +205,13 @@ if repo:
     st.subheader("Languages")
     if langs:
         total = sum(langs.values())
-        colors = ["#3572a5", "#f1e05a", "#e34c26", "#3fb950", "#a371f7", "#8b949e"]
+        colors = ["#004953", "#f28500", "#5f8f8b", "#ffb45c", "#9c4f00", "#b8aea0"]
         parts = "".join(
             f'<span title="{html.escape(n)}" style="width:{v / total:.2%};background:{colors[i % 6]}"></span>'
             for i, (n, v) in enumerate(langs.items()))
         st.markdown(f'<div class="bar">{parts}</div>', unsafe_allow_html=True)
         df = pd.DataFrame({"Language": list(langs), "Share (%)": [round(v * 100 / total, 1) for v in langs.values()]})
-        st.bar_chart(df, x="Language", y="Share (%)", horizontal=True)
+        st.bar_chart(df, x="Language", y="Share (%)", horizontal=True, color="#004953")
     else:
         st.caption("GitHub detected no programming languages.")
 
