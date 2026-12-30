@@ -19,7 +19,7 @@ st.markdown("""<style>
             unsafe_allow_html=True)
 
 state = st.session_state
-for name, default in {"repo": None, "messages": [], "activity": [], "key_ok": None}.items():
+for name, default in {"repo": None, "messages": [], "activity": []}.items():
     state.setdefault(name, default)
 
 
@@ -34,14 +34,18 @@ def clear_analysis():
     state.update(repo=None, messages=[], activity=[], url="")
 
 
+key = str(secret("GEMINI_API_KEY")).strip()
 store, saved = None, {}
 with st.sidebar:
     st.header("Settings")
-    key = st.text_input("Gemini API key", type="password").strip()
-    if st.button("Validate key", disabled=not key):
-        state.key_ok = (key, validate_key(key))
-    if state.key_ok and state.key_ok[0] == key:
-        (st.success if state.key_ok[1] else st.error)("Key is valid." if state.key_ok[1] else "Key check failed.")
+    if not key:
+        st.error("Add GEMINI_API_KEY in the app's Secrets.")
+    if st.button("Test Gemini connection", disabled=not key):
+        problem = validate_key(key)
+        if problem:
+            st.error(problem)
+        else:
+            st.success("Gemini key works.")
     st.button("New Chat", on_click=lambda: state.update(messages=[]), width="stretch")
     st.button("Clear Analysis", on_click=clear_analysis, width="stretch")
     with st.expander("Long-term memory (optional)"):
@@ -74,7 +78,7 @@ def answer(question: str) -> str | None:
             return ask_agent(key, repo["owner"], repo["repo"], question, state.messages,
                              saved.get("preferences", ""), state.activity)
     except Exception as exc:
-        st.error(str(exc).replace(key, "***"))
+        st.error(str(exc).replace(key, "***") if key else str(exc))
         return None
 
 
@@ -102,7 +106,7 @@ if st.button("Analyze Repository", type="primary"):
                 "Call all three tools. Then give a short README summary and a technical "
                 "explanation: purpose, stack, setup and limits of what you can tell.")
         else:
-            st.info("Statistics loaded. Add a Gemini key and click Analyze again for the AI summary.")
+            st.info("Statistics loaded. Add GEMINI_API_KEY to Secrets and click Analyze again for the AI summary.")
     except gh.GitHubError as exc:
         st.error(str(exc))
 
