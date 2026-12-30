@@ -11,7 +11,11 @@ from google import genai
 
 from tools import build_tools
 
-MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
+MODELS = ["gemini-3.8-flash", "gemini-helium", "gemini-3.5-flash-lite"]  # repository work
+CHAT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]  # quick replies
+SMALL_TALK = re.compile(
+    r"(?:(?:hi|hey|hello|salam|thanks|thank you|how are you|good morning|good evening|bye|ok|okay)\b\W*)+",
+    re.IGNORECASE)
 
 
 def validate_key(key: str) -> str | None:
@@ -43,6 +47,16 @@ def _run_once(model, key, owner, repo, prompt, log) -> str:
     return crew.kickoff(inputs={"request": prompt}).raw
 
 
+def _quick_reply(model, key, prompt) -> str:
+    client = genai.Client(api_key=key)  # keep a reference or it closes early
+    system = ("You are RepoNavigator, a warm, direct code assistant. Reply briefly and naturally "
+              "in the user's language. You never claim to be human. No repository tools are "
+              "available in this reply: if repository facts are needed, ask for the GitHub link.")
+    reply = client.models.generate_content(
+        model=model, contents=prompt, config={"system_instruction": system})
+    return reply.text or "I could not produce a reply. Please try rephrasing."
+
+
 def ask_agent(key, owner, repo, question, history, preferences, log) -> str:
     recent = "\n".join(f"{m['role']}: {m['content'][:1500]}" for m in history[-12:])
     prompt = (
@@ -53,10 +67,13 @@ def ask_agent(key, owner, repo, question, history, preferences, log) -> str:
         f"User style preferences: {preferences or 'none'}\n"
         f"Recent conversation:\n{recent}\n\nLatest message: {question}"
     )
+    quick = not owner or SMALL_TALK.fullmatch(question.strip())
     last = "unknown error"
-    for model in MODELS:
+    for model in CHAT_MODELS if quick else MODELS:
         for attempt in range(3):
             try:
+                if quick:
+                    return _quick_reply(model, key, prompt)
                 return _run_once(model, key, owner, repo, prompt, log)
             except Exception as exc:
                 text = f"{getattr(exc, 'code', '')} {exc}".replace(key, "***")
