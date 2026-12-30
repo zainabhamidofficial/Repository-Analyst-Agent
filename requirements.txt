@@ -1,0 +1,4 @@
+streamlit>=1.50,<2
+crewai[google-genai]>=1.15,<1.16
+requests>=2.32,<3
+pymongo>=4.9,<5
