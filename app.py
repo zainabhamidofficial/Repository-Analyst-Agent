@@ -1,5 +1,6 @@
 """RepoNavigator AI: Streamlit dashboard."""
 import html
+import re
 from uuid import uuid4
 
 import pandas as pd
@@ -52,7 +53,7 @@ def open_chat(cid):
     chat = state.chats[cid]
     repo = chat["repo"]
     state.update(current=cid, repo=repo, messages=chat["messages"],
-                 url=f"https://github.com/{repo['owner']}/{repo['repo']}")
+                 url=f"https://github.com/{repo['owner']}/{repo['repo']}" if repo else "")
 
 
 def toggle_pin(cid):
@@ -150,11 +151,36 @@ def answer(question: str) -> str | None:
     repo = state.repo
     try:
         with st.spinner("Agent is working. This can take a minute."):
-            return ask_agent(key, repo["owner"], repo["repo"], question, state.messages,
+            return ask_agent(key, repo and repo["owner"], repo and repo["repo"], question, state.messages,
                              saved.get("preferences", ""), state.activity)
     except Exception as exc:
         st.error(str(exc).replace(key, "***") if key else str(exc))
         return None
+
+
+def load_repo(owner: str, name: str) -> dict:
+    with st.spinner("Reading GitHub"):
+        info = run_logged(state.activity, "Repository Info", "dashboard", gh.repo_info, owner, name)
+        langs = run_logged(state.activity, "Language Analyzer", "dashboard", gh.languages, owner, name)
+        try:
+            text = run_logged(state.activity, "README Reader", "dashboard", gh.readme, owner, name)
+        except gh.GitHubError:
+            text = ""
+    return {"owner": owner, "repo": name, "info": info, "langs": langs, "readme": text, "summary": None}
+
+
+def save_chat(title: str):
+    if state.current is None:
+        state.current = uuid4().hex[:8]
+        state.chats[state.current] = {"title": title[:40], "pinned": False,
+                                      "repo": state.repo, "messages": state.messages}
+    else:
+        state.chats[state.current]["repo"] = state.repo
+    if store and state.repo:
+        try:
+            store.add_repo(state.repo["info"]["name"])
+        except Exception:
+            st.warning("Could not save to long-term memory.")
 
 
 url = st.text_input("GitHub repository URL", placeholder="https://github.com/streamlit/streamlit", key="url")
@@ -164,24 +190,9 @@ clear_col.button("Clear Analysis", on_click=clear_analysis)
 if analyze:
     try:
         owner, name = gh.parse_repo_url(url)
-        with st.spinner("Reading GitHub"):
-            info = run_logged(state.activity, "Repository Info", "dashboard", gh.repo_info, owner, name)
-            langs = run_logged(state.activity, "Language Analyzer", "dashboard", gh.languages, owner, name)
-            try:
-                text = run_logged(state.activity, "README Reader", "dashboard", gh.readme, owner, name)
-            except gh.GitHubError:
-                text = ""
-        state.repo = {"owner": owner, "repo": name, "info": info, "langs": langs,
-                      "readme": text, "summary": None}
-        state.messages = []
-        state.current = uuid4().hex[:8]
-        state.chats[state.current] = {"title": info["name"], "pinned": False,
-                                      "repo": state.repo, "messages": state.messages}
-        if store:
-            try:
-                store.add_repo(info["name"])
-            except Exception:
-                st.warning("Could not save to long-term memory.")
+        state.repo = load_repo(owner, name)
+        state.messages, state.current = [], None
+        save_chat(state.repo["info"]["name"])
         if key:
             state.repo["summary"] = answer(
                 "Call all three tools. Then give a short README summary and a technical "
@@ -226,19 +237,31 @@ if repo:
     else:
         st.caption("README could not be loaded.")
 
-    st.subheader("Chat")
-    for message in state.messages:
-        with st.chat_message(message["role"]):
-            st.markdown(message["content"])
-    question = st.chat_input("Ask a follow-up question", disabled=not key)
-    if question:
-        with st.chat_message("user"):
-            st.markdown(question)
+st.subheader("Chat")
+if not state.messages:
+    st.caption("Say hello, ask a coding question, or paste a GitHub link.")
+for message in state.messages:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+question = st.chat_input("Message RepoNavigator", disabled=not key)
+if question:
+    with st.chat_message("user"):
+        st.markdown(question)
+    reply, failed = None, False
+    link = re.search(r"github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+", question)
+    if link:
+        try:
+            state.repo = load_repo(*gh.parse_repo_url(link[0].rstrip(".")))
+        except gh.GitHubError as exc:
+            st.error(str(exc))
+            failed = True
+    if not failed:
         reply = answer(question)
-        if reply:
-            state.messages += [{"role": "user", "content": question},
-                               {"role": "assistant", "content": reply}]
-            st.rerun()
+    if reply:
+        save_chat(state.repo["info"]["name"] if state.repo else question)
+        state.messages += [{"role": "user", "content": question},
+                           {"role": "assistant", "content": reply}]
+        st.rerun()
 
 with st.expander("Agent Activity", expanded=True):
     if state.activity:
