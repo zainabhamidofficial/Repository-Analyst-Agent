@@ -24,14 +24,20 @@ st.markdown("""<style>
 [data-testid="stSidebar"] [class*="st-key-open_"] p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:11rem}
 .st-key-search [data-baseweb="input"], .st-key-search [data-baseweb="base-input"], .st-key-search input{background:transparent;border-color:transparent}
 [data-testid="stSidebar"] [data-testid="stPopover"] button [data-testid="stIconMaterial"]{display:none}
-[class*="st-key-del_"] button p, [class*="st-key-del_"] button span{color:#c62828}
+[data-testid="stPopoverBody"]{background:#004953;min-width:12rem;padding:.4rem .75rem}
+[data-testid="stPopoverBody"] [data-testid="stVerticalBlock"]{gap:.1rem}
+[data-testid="stPopoverBody"] button{min-height:2rem;padding:.2rem 0}
+[data-testid="stPopoverBody"] button :is(p,span){color:#faf7f0!important}
+[data-testid="stPopoverBody"] [class*="st-key-del_"] button :is(p,span){color:#ff9b8f!important}
+[data-testid="stPopoverBody"] hr{margin:.3rem 0;border-color:#5f8f8b}
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]){flex-direction:row-reverse;width:fit-content;max-width:75%;margin-left:auto}
 [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]){width:fit-content;max-width:85%;margin-right:auto}
 </style><div class="hero"><h1>RepoNavigator AI</h1><p>Your AI-Powered code navigator</p></div>""",
             unsafe_allow_html=True)
 
 state = st.session_state
-for name, default in {"repo": None, "messages": [], "activity": [], "chats": {}, "current": None, "renaming": None}.items():
+for name, default in {"repo": None, "messages": [], "activity": [], "chats": {}, "current": None, "renaming": None,
+                      "show_search": False, "show_analyze": False}.items():
     state.setdefault(name, default)
 
 
@@ -79,6 +85,10 @@ def delete_chat(cid):
         new_chat()
 
 
+def toggle(name):
+    state[name] = not state[name]
+
+
 def chat_row(cid, chat):
     if state.renaming == cid:
         st.text_input("New name (press Enter)", chat["title"], key=f"name_{cid}",
@@ -100,7 +110,8 @@ def chat_row(cid, chat):
 
 def draw_history(query):
     chats = [(c, v) for c, v in reversed(list(state.chats.items())) if query.lower() in v["title"].lower()]
-    for heading, pinned in (("Pinned", True), ("Chats", False)):
+    st.markdown("**Chat history**")
+    for heading, pinned in (("Pinned", True), ("Recent", False)):
         group = [(c, v) for c, v in chats if v["pinned"] == pinned]
         if group:
             st.caption(heading)
@@ -122,9 +133,20 @@ with st.sidebar:
             st.error(problem)
         else:
             st.success("Gemini key works.")
+    st.button("Search", icon=":material/search:", type="tertiary", width="stretch",
+              on_click=toggle, args=("show_search",))
+    query = ""
+    if state.show_search:
+        query = st.text_input("Search chats", placeholder="Type a chat name", key="search",
+                              label_visibility="collapsed")
     st.button("New chat", icon=":material/add:", type="tertiary", width="stretch", on_click=new_chat)
-    query = st.text_input("Search chats", placeholder="Search", icon=":material/search:",
-                          key="search", label_visibility="collapsed")
+    st.button("Analyze repo", icon=":material/folder_code:", type="tertiary", width="stretch",
+              on_click=toggle, args=("show_analyze",))
+    url, analyze = "", False
+    if state.show_analyze:
+        url = st.text_input("GitHub repository URL", placeholder="https://github.com/owner/repo", key="url")
+        analyze = st.button("Analyze Repository", type="primary")
+        st.button("Clear Analysis", type="tertiary", on_click=clear_analysis)
     history = st.container()
     with st.expander("Long-term memory (optional)"):
         uri = st.text_input("MongoDB Atlas URI", type="password") or secret("MONGODB_URI")
@@ -185,10 +207,6 @@ def save_chat(title: str):
             st.warning("Could not save to long-term memory.")
 
 
-url = st.text_input("GitHub repository URL", placeholder="https://github.com/streamlit/streamlit", key="url")
-analyze_col, clear_col, _ = st.columns([2, 2, 6])
-analyze = analyze_col.button("Analyze Repository", type="primary")
-clear_col.button("Clear Analysis", on_click=clear_analysis)
 if analyze:
     try:
         owner, name = gh.parse_repo_url(url)
@@ -239,7 +257,6 @@ if repo:
     else:
         st.caption("README could not be loaded.")
 
-st.subheader("Chat")
 if not state.messages:
     st.caption("Say hello, ask a coding question, or paste a GitHub link.")
 for message in state.messages:
