@@ -1,5 +1,6 @@
 """RepoPilot AI: Streamlit dashboard."""
 import html
+from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
@@ -15,11 +16,19 @@ st.markdown("""<style>
 .hero h1{color:#f0f6fc;font-size:1.8rem;padding:0}.hero p{color:#9198a1;margin:6px 0 0}
 .bar{display:flex;height:12px;border-radius:6px;overflow:hidden;gap:2px}
 .stButton button[kind="primary"]{background:#238636;border-color:#238636;color:#fff}
+[data-testid="stSidebarHeader"]{height:2.5rem;padding:.25rem .5rem;margin:0}
+[data-testid="stSidebarUserContent"]{padding-top:0}
+[data-testid="stSidebar"] [data-testid="stButton"] button, [data-testid="stPopoverBody"] button{justify-content:flex-start;text-align:left}
+[data-testid="stSidebar"] button div, [data-testid="stPopoverBody"] button div{justify-content:flex-start}
+[data-testid="stSidebar"] [class*="st-key-open_"] p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:11rem}
+.st-key-search [data-baseweb="input"], .st-key-search [data-baseweb="base-input"], .st-key-search input{background:transparent;border-color:transparent}
+[data-testid="stSidebar"] [data-testid="stPopover"] button [data-testid="stIconMaterial"]{display:none}
+[class*="st-key-del_"] button p, [class*="st-key-del_"] button span{color:#f85149}
 </style><div class="hero"><h1>RepoPilot AI</h1><p>Ask questions about any public GitHub repository.</p></div>""",
             unsafe_allow_html=True)
 
 state = st.session_state
-for name, default in {"repo": None, "messages": [], "activity": []}.items():
+for name, default in {"repo": None, "messages": [], "activity": [], "chats": {}, "current": None, "renaming": None}.items():
     state.setdefault(name, default)
 
 
@@ -30,8 +39,72 @@ def secret(name: str) -> str:
         return ""
 
 
+def new_chat():
+    state.update(current=None, repo=None, messages=[], url="")
+
+
 def clear_analysis():
-    state.update(repo=None, messages=[], activity=[], url="")
+    new_chat()
+    state.activity = []
+
+
+def open_chat(cid):
+    chat = state.chats[cid]
+    repo = chat["repo"]
+    state.update(current=cid, repo=repo, messages=chat["messages"],
+                 url=f"https://github.com/{repo['owner']}/{repo['repo']}")
+
+
+def toggle_pin(cid):
+    state.chats[cid]["pinned"] = not state.chats[cid]["pinned"]
+
+
+def start_rename(cid):
+    state.renaming = cid
+
+
+def finish_rename(cid):
+    title = state[f"name_{cid}"].strip()
+    if title:
+        state.chats[cid]["title"] = title
+    state.renaming = None
+
+
+def delete_chat(cid):
+    state.chats.pop(cid, None)
+    if state.current == cid:
+        new_chat()
+
+
+def chat_row(cid, chat):
+    if state.renaming == cid:
+        st.text_input("New name (press Enter)", chat["title"], key=f"name_{cid}",
+                      max_chars=60, on_change=finish_rename, args=(cid,))
+        return
+    left, right = st.columns([5, 1], vertical_alignment="center")
+    mark = ":material/radio_button_checked:" if cid == state.current else ":material/radio_button_unchecked:"
+    left.button(chat["title"], key=f"open_{cid}", icon=mark, type="tertiary",
+                width="stretch", on_click=open_chat, args=(cid,))
+    with right.popover("⋯", type="tertiary"):
+        st.button("Unpin chat" if chat["pinned"] else "Pin chat", key=f"pin_{cid}", icon=":material/keep:",
+                  type="tertiary", width="stretch", on_click=toggle_pin, args=(cid,))
+        st.button("Rename", key=f"ren_{cid}", icon=":material/edit:", type="tertiary",
+                  width="stretch", on_click=start_rename, args=(cid,))
+        st.divider()
+        st.button("Delete", key=f"del_{cid}", icon=":material/delete:", type="tertiary",
+                  width="stretch", on_click=delete_chat, args=(cid,))
+
+
+def draw_history(query):
+    chats = [(c, v) for c, v in reversed(list(state.chats.items())) if query.lower() in v["title"].lower()]
+    for heading, pinned in (("Pinned", True), ("Chats", False)):
+        group = [(c, v) for c, v in chats if v["pinned"] == pinned]
+        if group:
+            st.caption(heading)
+            for cid, chat in group:
+                chat_row(cid, chat)
+    if not chats:
+        st.caption("No matching chats." if query else "No chats yet.")
 
 
 key = str(secret("GEMINI_API_KEY")).strip()
@@ -46,8 +119,10 @@ with st.sidebar:
             st.error(problem)
         else:
             st.success("Gemini key works.")
-    st.button("New Chat", on_click=lambda: state.update(messages=[]), width="stretch")
-    st.button("Clear Analysis", on_click=clear_analysis, width="stretch")
+    st.button("New chat", icon=":material/add:", type="tertiary", width="stretch", on_click=new_chat)
+    query = st.text_input("Search chats", placeholder="Search", icon=":material/search:",
+                          key="search", label_visibility="collapsed")
+    history = st.container()
     with st.expander("Long-term memory (optional)"):
         uri = st.text_input("MongoDB Atlas URI", type="password") or secret("MONGODB_URI")
         memory_key = st.text_input("Private memory passphrase (12+ characters)", type="password")
@@ -83,7 +158,10 @@ def answer(question: str) -> str | None:
 
 
 url = st.text_input("GitHub repository URL", placeholder="https://github.com/streamlit/streamlit", key="url")
-if st.button("Analyze Repository", type="primary"):
+analyze_col, clear_col, _ = st.columns([2, 2, 6])
+analyze = analyze_col.button("Analyze Repository", type="primary")
+clear_col.button("Clear Analysis", on_click=clear_analysis)
+if analyze:
     try:
         owner, name = gh.parse_repo_url(url)
         with st.spinner("Reading GitHub"):
@@ -96,6 +174,9 @@ if st.button("Analyze Repository", type="primary"):
         state.repo = {"owner": owner, "repo": name, "info": info, "langs": langs,
                       "readme": text, "summary": None}
         state.messages = []
+        state.current = uuid4().hex[:8]
+        state.chats[state.current] = {"title": info["name"], "pinned": False,
+                                      "repo": state.repo, "messages": state.messages}
         if store:
             try:
                 store.add_repo(info["name"])
@@ -164,3 +245,6 @@ with st.expander("Agent Activity", expanded=True):
         st.dataframe(state.activity[::-1], hide_index=True, width="stretch")
     else:
         st.caption("No tool has run yet.")
+
+with history:  # drawn last so a new chat appears immediately
+    draw_history(query)
