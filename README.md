@@ -8,7 +8,11 @@ A Streamlit app where one CrewAI agent (`RepositoryAnalystAgent`, Gemini) analyz
 4. Go to share.streamlit.io, sign in with GitHub, and choose **Create app**.
 5. Select your repository, branch `main`, main file `app.py`.
 6. Open **Advanced settings**, choose **Python 3.12**, then **Deploy**.
-7. Get a key from aistudio.google.com and paste it into the app sidebar. Never commit it.
+7. Get a key from aistudio.google.com. In your app open **Settings > Secrets**, add the line below and save. Never commit it.
+
+   `GEMINI_API_KEY = "your-key-here"`
+
+Every visitor to a public app uses your Gemini quota (and your bill, if billing is on). Keep the app private if that matters.
 
 ## Optional MongoDB Atlas memory
 Create a free cluster, a database user and a network access rule, then paste the connection URI
