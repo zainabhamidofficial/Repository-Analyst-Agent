@@ -14,12 +14,13 @@ from tools import build_tools
 MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
 
-def validate_key(key: str) -> bool:
+def validate_key(key: str) -> str | None:
+    """Return None if the key works, otherwise the reason it failed."""
     try:
         next(iter(genai.Client(api_key=key).models.list()), None)
-        return True
-    except Exception:
-        return False
+        return None
+    except Exception as exc:
+        return f"{type(exc).__name__}: {exc}".replace(key, "***")[:400]
 
 
 def _run_once(model, key, owner, repo, prompt, log) -> str:
