@@ -1,4 +1,4 @@
-# RepoPilot AI
+# RepoNavigator AI
 A Streamlit app where one CrewAI agent (`RepositoryAnalystAgent`, Gemini) analyzes public GitHub repositories.
 
 ## Deploy using only your browser
