@@ -25,6 +25,8 @@ st.markdown("""<style>
 .st-key-search [data-baseweb="input"], .st-key-search [data-baseweb="base-input"], .st-key-search input{background:transparent;border-color:transparent}
 [data-testid="stSidebar"] [data-testid="stPopover"] button [data-testid="stIconMaterial"]{display:none}
 [class*="st-key-del_"] button p, [class*="st-key-del_"] button span{color:#c62828}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]){flex-direction:row-reverse;width:fit-content;max-width:75%;margin-left:auto}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]){width:fit-content;max-width:85%;margin-right:auto}
 </style><div class="hero"><h1>RepoNavigator AI</h1><p>Your AI-Powered code navigator</p></div>""",
             unsafe_allow_html=True)
 
