@@ -17,7 +17,8 @@ MODELS = ["gemini-helium", "gemini-3.8-flash", "gemini-3.5-flash-lite"]
 def validate_key(key: str) -> str | None:
     """Return None if the key works, otherwise the reason it failed."""
     try:
-        next(iter(genai.Client(api_key=key).models.list()), None)
+        client = genai.Client(api_key=key)  # keep a reference or it closes early
+        next(iter(client.models.list()), None)
         return None
     except Exception as exc:
         return f"{type(exc).__name__}: {exc}".replace(key, "***")[:400]
